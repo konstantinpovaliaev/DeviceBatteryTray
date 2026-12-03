@@ -50,6 +50,14 @@ internal static class PollPolicy
         return since >= AdvertisementInterval || (manual && since >= MinAttemptGap);
     }
 
+    /// <summary>
+    /// The Keychron receiver link check runs on every poll, but only while the user is active or asks for a
+    /// refresh. A mouse waking up is itself user input, so a link coming back is still seen within a minute;
+    /// while the user is away nothing is sent and the last known link is kept.
+    /// </summary>
+    public static bool ShouldCheckKeychronLink(TimeSpan sinceLastInput, bool manual) =>
+        manual || sinceLastInput <= RecentInput;
+
     public static bool ShouldReadHid(in HidPollInput input)
     {
         if (!input.Connected)

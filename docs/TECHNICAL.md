@@ -104,10 +104,15 @@ the app checks for a live M6 8K link before requesting the battery percentage.
 
 The app must never wake a sleeping device or keep it awake.
 
-- Every minute it reads only what Windows already holds (connection flags, cached levels).
+- Every minute it reads what Windows already holds (connection flags, cached levels). The only device
+  request on that schedule is the Keychron receiver check below.
 - For the Keychron M6 8K, the connection flag is the Ultra-Link 8K receiver's slot table: with the
-  user's permission the app asks the receiver (`B5 03`) on every poll. The receiver answers from its own
-  state and drops the link when the mouse sleeps, so the check never reaches the mouse.
+  user's permission the app asks the receiver (`B5 03`) on every poll while the user has been active in
+  the last 60 seconds, or on "Refresh now". The receiver answers from its own state and drops the link
+  when the mouse sleeps, so the check never reaches the mouse. While the user is away nothing is sent and
+  the last known link is kept. Waking the mouse is itself user input, so a link that comes back is seen
+  on the next poll. If the mouse fell asleep while the user was away, the app has not seen the link drop,
+  so after the user returns the level is read on the regular interval rather than at once.
 - A standard HID, Switch Pro or Keychron mouse status request goes only to a connected device, and only
   right after it connects (the user just woke it) or while the user has been active in the last
   60 seconds. For the M6 8K, "connected" means a fresh receiver reply reporting a live link, and "just
