@@ -25,9 +25,8 @@ internal sealed record HidBatteryEndpoint(
     int LogicalMax);
 
 /// <summary>
-/// Finds and reads standard HID battery usages. Discovery only parses descriptors Windows already
-/// holds (no device traffic). Reading sends HID GET_REPORT requests and is gated by PollPolicy.
-/// Devices are opened with zero access rights and nothing is ever written to them.
+/// Discovers standard battery usages using descriptors Windows already holds.
+/// Standard battery reads use HID GET_REPORT with zero access rights and are gated by PollPolicy.
 /// </summary>
 internal static class HidBatterySource
 {

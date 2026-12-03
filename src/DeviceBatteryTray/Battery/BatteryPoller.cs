@@ -8,7 +8,7 @@ namespace DeviceBatteryTray.Battery;
 /// </summary>
 internal sealed class BatteryPoller
 {
-    private sealed class State
+    internal sealed class State
     {
         public string Name = "";
         public DeviceKind Kind;
@@ -28,18 +28,25 @@ internal sealed class BatteryPoller
         public bool Charging;
         public DateTimeOffset? LastSwitchProAttempt;
         public DateTimeOffset? LastSwitchProSuccess;
+        public bool KeychronNoReply;
     }
 
     private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
     private IReadOnlyList<HidBatteryEndpoint> _endpoints = [];
+    private IReadOnlyDictionary<string, KeychronEndpoint> _keychron =
+        new Dictionary<string, KeychronEndpoint>(StringComparer.Ordinal);
     private IReadOnlyList<SwitchProEndpoint> _switchPro = [];
     private volatile bool _rediscover = true;
+
+    public bool HasKeychronReceiver => _keychron.Count > 0;
 
     /// <summary>Called when Windows reports a device change; HID collections are rescanned on the next poll.</summary>
     public void MarkDevicesChanged() => _rediscover = true;
 
     /// <param name="switchProAllowed">The user's permission to send the Switch Pro device-info request.</param>
-    public IReadOnlyList<DeviceView> Poll(bool manual, TimeSpan interval, bool switchProAllowed)
+    /// <param name="keychronPermission">Null without consent, or cancelled if consent is withdrawn during this poll.</param>
+    public IReadOnlyList<DeviceView> Poll(bool manual, TimeSpan interval, bool switchProAllowed,
+        CancellationToken? keychronPermission)
     {
         DateTimeOffset now = DateTimeOffset.Now;
         DeviceTopology topology = DeviceTopology.Capture();
@@ -52,11 +59,13 @@ internal sealed class BatteryPoller
         {
             _rediscover = false;
             _endpoints = HidBatterySource.Discover(topology);
+            _keychron = KeychronSource.Discover(topology);
             _switchPro = SwitchProSource.Discover(topology);
         }
 
         var keys = new HashSet<string>(topology.WindowsBattery.Keys, StringComparer.Ordinal);
         keys.UnionWith(_endpoints.Select(e => e.ContainerKey));
+        keys.UnionWith(_keychron.Keys);
         keys.UnionWith(_switchPro.Select(e => e.ContainerKey));
         keys.UnionWith(topology.AppleModels.Keys.Where(topology.Containers.ContainsKey));
         // A sleeping device may drop its HID collections; keep showing it while Windows still knows it.
@@ -78,6 +87,13 @@ internal sealed class BatteryPoller
             {
                 state = new State();
                 _states[key] = state;
+            }
+
+            if (_keychron.TryGetValue(key, out KeychronEndpoint? receiver))
+            {
+                ReadKeychronIfAllowed(state, keychronPermission, now, interval, sinceInput, manual,
+                    (token, mayAskMouse) => KeychronSource.Read(receiver, token, mayAskMouse));
+                continue;
             }
 
             ContainerInfo? container = topology.Containers.GetValueOrDefault(key);
@@ -173,9 +189,20 @@ internal sealed class BatteryPoller
         }
 
         List<DeviceView> views = _states
-            .Select(s => new DeviceView(s.Key, s.Value.Name, s.Value.Percent, s.Value.Source, s.Value.ReadAt, s.Value.Connected,
-                s.Value.Kind, s.Value.Buds, s.Value.Charging,
-                NeedsPermission: s.Value.HasSwitchPro, AwaitingPermission: s.Value.HasSwitchPro && !switchProAllowed))
+            .Where(s => !_keychron.ContainsKey(s.Key) || s.Value.Source == BatterySource.KeychronM6)
+            .Select(s =>
+            {
+                State state = s.Value;
+                BatteryRequestPermission? permission = null;
+                bool awaitingPermission = false;
+                if (state.HasSwitchPro)
+                {
+                    permission = BatteryRequestPermission.SwitchPro;
+                    awaitingPermission = !switchProAllowed;
+                }
+                return new DeviceView(s.Key, state.Name, state.Percent, state.Source, state.ReadAt, state.Connected,
+                    state.Kind, state.Buds, state.Charging, permission, awaitingPermission);
+            })
             .OrderBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
@@ -194,6 +221,90 @@ internal sealed class BatteryPoller
     private string? _lastSummary;
 
     private readonly HashSet<string> _scannedKeys = new(StringComparer.Ordinal);
+
+    internal delegate KeychronReading KeychronRead(CancellationToken permission, Func<bool> mayAskMouse);
+
+    /// <summary>
+    /// Without the user's permission nothing is sent and the reading is dropped. With it, the receiver's slot
+    /// table is the M6's connection flag (the receiver answers from its own state and drops the link when the
+    /// mouse sleeps), so it is checked on every poll like Windows' Bluetooth flags. The mouse status request then
+    /// follows the same rules as a HID request: only on a fresh live link, right after the link comes back
+    /// (false to true) or while the user is active.
+    /// </summary>
+    internal static void ReadKeychronIfAllowed(State state, CancellationToken? permission, DateTimeOffset now,
+        TimeSpan interval, TimeSpan sinceInput, bool manual, KeychronRead read)
+    {
+        if (permission is not { IsCancellationRequested: false } token)
+        {
+            ClearKeychronReading(state);
+            return;
+        }
+
+        bool asked = false;
+        bool justReconnected = false;
+        var (percent, connected) = read(token, () =>
+        {
+            // Called only after a fresh receiver reply reports a live M6 link.
+            justReconnected = state.WasConnected == false;
+            var input = new HidPollInput(now, Connected: true, justReconnected, state.LastHidSuccess,
+                state.LastHidAttempt, interval, sinceInput, manual);
+            asked = PollPolicy.ShouldReadHid(input);
+            return asked;
+        });
+        if (token.IsCancellationRequested)
+        {
+            ClearKeychronReading(state);
+            return;
+        }
+
+        // A failed probe (no reply) says nothing about the link: keep the last known state.
+        if (connected is null != state.KeychronNoReply)
+        {
+            state.KeychronNoReply = connected is null;
+            Log.Write($"Keychron receiver: {(connected is null ? "no reply to the link check" : "replying again")}");
+        }
+
+        if (connected is bool link)
+        {
+            if (link != state.WasConnected)
+            {
+                Log.Write($"Keychron receiver: {(link ? "live" : "no")} {KeychronProtocol.MouseName} link");
+            }
+
+            state.WasConnected = link;
+            state.Connected = link;
+        }
+
+        if (!asked)
+        {
+            return;
+        }
+
+        state.LastHidAttempt = now;
+        Log.Write($"Keychron read {KeychronProtocol.MouseName}: {(percent is int p ? p + "%" : "no valid reply")}" +
+                  (justReconnected ? " (after reconnect)" : manual ? " (manual)" : ""));
+        if (percent is int level)
+        {
+            state.Name = KeychronProtocol.MouseName;
+            state.Kind = DeviceKind.Mouse;
+            state.Percent = level;
+            state.Source = BatterySource.KeychronM6;
+            state.ReadAt = now;
+            state.LastHidSuccess = now;
+        }
+    }
+
+    private static void ClearKeychronReading(State state)
+    {
+        state.Connected = false;
+        state.WasConnected = null;
+        state.KeychronNoReply = false;
+        state.Percent = null;
+        state.Source = null;
+        state.ReadAt = null;
+        state.LastHidAttempt = null;
+        state.LastHidSuccess = null;
+    }
 
     /// <summary>One passive listening window for all connected Apple earbuds that are due (see PollPolicy).</summary>
     private IReadOnlyDictionary<ushort, AppleBudsReading> ScanAdvertisementsIfDue(DeviceTopology topology, DateTimeOffset now, bool manual)
