@@ -154,16 +154,50 @@ public sealed class KeychronM6BatteryTests
     }
 
     [TestMethod]
-    public void IdleUserWithLiveLinkGetsOnlyTheReceiverCheck()
+    public void IdleUserGetsNoRequestsAndKeepsTheLastKnownLink()
     {
-        var state = new BatteryPoller.State { WasConnected = true };
-        using var stream = new TestStream(LiveReceiver(), MouseReply(80));
+        var state = KnownMouse();
+        state.WasConnected = true;
+        using var stream = new TestStream(Report(0xB6, 0x03), MouseReply(80));
         Poll(state, stream, Idle);
+
+        Assert.IsEmpty(stream.Writes);
+        Assert.IsTrue(state.Connected);
+        Assert.IsTrue(state.WasConnected);
+        Assert.AreEqual(85, state.Percent);
+        Assert.AreEqual(Now.AddMinutes(-40), state.LastHidAttempt);
+    }
+
+    [TestMethod]
+    public void ActiveUserWithLiveLinkGetsTheReceiverCheckButNoMouseRequestBeforeTheInterval()
+    {
+        var state = new BatteryPoller.State
+        {
+            WasConnected = true,
+            LastHidAttempt = Now.AddMinutes(-10),
+            LastHidSuccess = Now.AddMinutes(-10),
+        };
+        using var stream = new TestStream(LiveReceiver(), MouseReply(80));
+        Poll(state, stream, TimeSpan.Zero);
 
         Assert.HasCount(1, stream.Writes);
         CollectionAssert.AreEqual(Report(0xB5, 0x03), stream.Writes[0]);
         Assert.IsTrue(state.Connected);
-        Assert.IsNull(state.LastHidAttempt);
+        Assert.AreEqual(Now.AddMinutes(-10), state.LastHidAttempt);
+        Assert.IsNull(state.Percent);
+    }
+
+    [TestMethod]
+    public void ManualRefreshWhileIdleChecksOnlyTheReceiver()
+    {
+        var state = new BatteryPoller.State { WasConnected = true };
+        using var stream = new TestStream(LiveReceiver(), MouseReply(80));
+        BatteryPoller.ReadKeychronIfAllowed(state, CancellationToken.None, Now, Interval, Idle, manual: true,
+            (token, mayAskMouse) => KeychronSource.ReadReportsAsync(stream, token, mayAskMouse).GetAwaiter().GetResult());
+
+        Assert.HasCount(1, stream.Writes);
+        CollectionAssert.AreEqual(Report(0xB5, 0x03), stream.Writes[0]);
+        Assert.IsTrue(state.Connected);
         Assert.IsNull(state.Percent);
     }
 
@@ -182,15 +216,15 @@ public sealed class KeychronM6BatteryTests
     }
 
     [TestMethod]
-    public void LinkComingBackIsAReconnectAndReadsAtOnceEvenWhenIdle()
+    public void LinkComingBackIsAReconnectAndReadsAtOnce()
     {
         var state = KnownMouse();
         state.WasConnected = false;
         state.Connected = false;
         state.LastHidAttempt = Now.AddMinutes(-2); // inside the failure back-off, which a reconnect overrides
-        state.LastHidSuccess = Now.AddMinutes(-10);
+        state.LastHidSuccess = Now.AddMinutes(-10); // inside the poll interval, which a reconnect overrides
         using var stream = new TestStream(LiveReceiver(), MouseReply(70));
-        Poll(state, stream, Idle);
+        Poll(state, stream, TimeSpan.FromSeconds(5)); // moving the mouse woke it up
 
         Assert.HasCount(2, stream.Writes);
         CollectionAssert.AreEqual(Report(0xB3, 0x06), stream.Writes[1]);
@@ -202,9 +236,13 @@ public sealed class KeychronM6BatteryTests
     [TestMethod]
     public void FirstCheckAfterStartIsNotAReconnect()
     {
-        var state = new BatteryPoller.State();
+        var state = new BatteryPoller.State
+        {
+            LastHidAttempt = Now.AddMinutes(-10),
+            LastHidSuccess = Now.AddMinutes(-10),
+        };
         using var stream = new TestStream(LiveReceiver(), MouseReply(70));
-        Poll(state, stream, Idle);
+        Poll(state, stream, TimeSpan.Zero);
 
         Assert.HasCount(1, stream.Writes);
         Assert.IsTrue(state.WasConnected);

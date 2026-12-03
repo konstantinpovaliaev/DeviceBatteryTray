@@ -227,9 +227,10 @@ internal sealed class BatteryPoller
     /// <summary>
     /// Without the user's permission nothing is sent and the reading is dropped. With it, the receiver's slot
     /// table is the M6's connection flag (the receiver answers from its own state and drops the link when the
-    /// mouse sleeps), so it is checked on every poll like Windows' Bluetooth flags. The mouse status request then
-    /// follows the same rules as a HID request: only on a fresh live link, right after the link comes back
-    /// (false to true) or while the user is active.
+    /// mouse sleeps), so it is checked on every poll while the user is active or asks for a refresh; while the
+    /// user is away nothing is sent and the last known link is kept. The mouse status request then follows the
+    /// same rules as a HID request: only on a fresh live link, right after the link comes back (false to true)
+    /// or while the user is active.
     /// </summary>
     internal static void ReadKeychronIfAllowed(State state, CancellationToken? permission, DateTimeOffset now,
         TimeSpan interval, TimeSpan sinceInput, bool manual, KeychronRead read)
@@ -237,6 +238,11 @@ internal sealed class BatteryPoller
         if (permission is not { IsCancellationRequested: false } token)
         {
             ClearKeychronReading(state);
+            return;
+        }
+
+        if (!PollPolicy.ShouldCheckKeychronLink(sinceInput, manual))
+        {
             return;
         }
 

@@ -103,8 +103,9 @@ requests and accept the risk that comes with them.** The app is provided without
   connects.
 - The level comes in five steps, shown as 100, 75, 50, 15 and 5 %, plus whether it is charging.
 - With a compatible Keychron receiver plugged in, turn on **Devices > Keychron M6 8K —
-  Allow battery requests**. The app then asks the receiver every minute whether an M6 8K is linked;
-  the receiver answers on its own, without waking the mouse. The mouse itself is asked for its level
+  Allow battery requests**. The app then asks the receiver every minute whether an M6 8K is linked,
+  but only while you use the computer; the receiver answers on its own, without waking the mouse.
+  While you are away, nothing is sent. The mouse itself is asked for its level
   only while it is linked, with the same timing as a Switch Pro controller. The mouse icon appears after
   its first valid level. Turning this setting off clears the reading and removes the icon.
 
