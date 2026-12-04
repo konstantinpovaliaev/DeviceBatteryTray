@@ -1,6 +1,12 @@
 # Editor settings for this repository (https://editorconfig.org).
-# Line endings are set by .gitattributes; YAML rules live in .yamllint.
+# YAML rules live in .yamllint.
 root = true
+
+# Git stores every text file with LF (.gitattributes) and checks it out with CRLF on Windows, so editors
+# write CRLF too: files then never mix both. Scripts that must keep LF on disk (e.g. *.sh) need
+# "eol=lf" in .gitattributes and "end_of_line = lf" here.
+[*]
+end_of_line = crlf
 
 [*.cs]
 indent_style = space
