@@ -183,8 +183,11 @@ jobs:
             rm -rf tools/MacSpike/bin tools/MacSpike/obj
             dotnet build tools/MacSpike/MacSpike.csproj -c Release -p:Sandbox=$sandbox \
               -p:ContinuousIntegrationBuild=true
-            app=$(find tools/MacSpike/bin -maxdepth 4 -type d -name '*.app' | head -n 1)
-            [ -n "$app" ] || { echo "no .app built"; exit 1; }
+            # Per-architecture apps in osx-*/ are unsigned intermediates; the universal app sits above them.
+            find tools/MacSpike/bin -type d -name '*.app' -prune -print
+            app=$(find tools/MacSpike/bin/Release/net10.0-macos -mindepth 1 -maxdepth 1 -type d -name '*.app')
+            [ "$(wc -l <<<"$app")" -eq 1 ] && [ -n "$app" ] || { echo "expected one universal .app"; exit 1; }
+            lipo -archs "$app/Contents/MacOS/"*
             codesign --verify --deep --strict "$app"
             entitlements=$(codesign -d --entitlements - --xml "$app" 2>/dev/null || true)
             if grep -q 'com.apple.security.network' <<<"$entitlements"; then
@@ -193,7 +196,7 @@ jobs:
             if [ "$sandbox" = true ] && ! grep -q 'com.apple.security.app-sandbox' <<<"$entitlements"; then
               echo "$app is not sandboxed"; exit 1
             fi
-            name=$(basename "$app" .app)
+            if [ "$sandbox" = true ]; then name=MacCheckSandbox; else name=MacCheck; fi
             ditto -c -k --keepParent "$app" "dist/$name.zip"
             echo "$name: $(codesign -dv "$app" 2>&1 | grep -E '^(Identifier|Signature)=' | tr '\n' ' ')"
           done

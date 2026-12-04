@@ -52,7 +52,15 @@ internal sealed class AppDelegate : NSApplicationDelegate
         window = BuildWindow();
         window.Center();
         window.MakeKeyAndOrderFront(this);
-        NSApplication.SharedApplication.ActivateIgnoringOtherApps(true);
+        if (OperatingSystem.IsMacOSVersionAtLeast(14))
+        {
+            NSApplication.SharedApplication.Activate();
+        }
+        else
+        {
+            NSApplication.SharedApplication.ActivateIgnoringOtherApps(true);
+        }
+
         NSTimer.CreateRepeatingScheduledTimer(1, _ => notifyWatch.Poll());
         Refresh("start");
     }
@@ -151,7 +159,7 @@ internal sealed class AppDelegate : NSApplicationDelegate
     }
 
     private static string Info(string key) =>
-        NSBundle.MainBundle.InfoDictionary[key]?.ToString() ?? "?";
+        NSBundle.MainBundle.InfoDictionary?[key]?.ToString() ?? "?";
 
     private static NSMenu BuildMenu()
     {
@@ -175,8 +183,7 @@ internal sealed class AppDelegate : NSApplicationDelegate
             NSWindowStyle.Titled | NSWindowStyle.Closable | NSWindowStyle.Miniaturizable | NSWindowStyle.Resizable,
             NSBackingStore.Buffered, false)
         {
-            Title = NSBundle.MainBundle.InfoDictionary["CFBundleName"]?.ToString() ?? "Mac Check",
-            ReleasedWhenClosed = false,
+            Title = Info("CFBundleName"),
         };
 
         NSView content = result.ContentView!;
@@ -213,7 +220,7 @@ internal sealed class AppDelegate : NSApplicationDelegate
             MinSize = new CGSize(0, size.Height),
             MaxSize = new CGSize(float.MaxValue, float.MaxValue),
             AutoresizingMask = NSViewResizingMask.WidthSizable,
-            Font = NSFont.FromFontName("Menlo", 12) ?? NSFont.UserFixedPitchFontOfSize(12),
+            Font = NSFont.FromFontName("Menlo", 12) ?? NSFont.UserFixedPitchFontOfSize(12)!,
         };
         text.TextContainer!.WidthTracksTextView = true;
         scroll.DocumentView = text;

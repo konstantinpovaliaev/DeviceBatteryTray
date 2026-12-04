@@ -9,9 +9,9 @@ internal sealed class DictionaryDump(IReadOnlySet<string> plain, IReadOnlySet<st
     public void Write(StringBuilder report, NSDictionary dictionary, string indent)
     {
         var others = new List<string>();
-        foreach (NSObject keyObject in dictionary.Keys.OrderBy(k => k.ToString(), StringComparer.Ordinal))
+        foreach (NSObject keyObject in dictionary.Keys.OrderBy(k => k.ToString() ?? "", StringComparer.Ordinal))
         {
-            string key = keyObject.ToString();
+            string key = keyObject.ToString() ?? "";
             NSObject? value = dictionary[keyObject];
             if (plain.Contains(key))
             {

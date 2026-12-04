@@ -18,16 +18,17 @@ network. It is not the tray app and is never released; it exists only for these 
 
 1. Open the latest successful **Build** run of the pull request that links here (Actions tab), scroll to
    **Artifacts**, and download `DeviceBatteryTray-MacCheck-…`. You need to be signed in to GitHub.
-2. Unzip it. Inside are `MacCheck.zip`, `MacCheckSandbox.zip` and `SHA256SUMS.txt`. Unzip both apps.
+2. Unzip it. Inside are `MacCheck.zip`, `MacCheckSandbox.zip` and `SHA256SUMS.txt`. Unzip both: you get
+   **DeviceBatteryTray Mac Check** and **DeviceBatteryTray Mac Check (Sandbox)**.
 3. The apps are signed ad hoc, not by an Apple developer account, so macOS blocks them the first time.
    Open the app once, close the warning, then go to **System Settings > Privacy & Security**, scroll down,
-   and click **Open Anyway** next to "MacCheck". On macOS 13 and 14 you can also right-click the app and
+   and click **Open Anyway** next to the app's name. On macOS 13 and 14 you can also right-click the app and
    choose **Open**.
 
 ## Run it
 
-Run **MacCheck** first, then **MacCheckSandbox** the same way: the second one checks what still works
-inside the App Sandbox. The window shows the steps:
+Run **DeviceBatteryTray Mac Check** first, then **DeviceBatteryTray Mac Check (Sandbox)** the same way:
+the second one checks what still works inside the App Sandbox. The window shows the steps:
 
 1. Connect your devices as you normally use them and press **Refresh**.
 2. AirPods or Beats: take them out of the case and press **Refresh**; put them back with the lid open and
@@ -41,7 +42,7 @@ inside the App Sandbox. The window shows the steps:
    - **Login item test** adds the app to *Open at Login* and removes it again at once. macOS may show a
      "Background item added" notice.
 5. Press **Copy report** and paste it into a new issue with the **Device report** form. Choose macOS as the
-   operating system. One issue per app (MacCheck and MacCheckSandbox) is easiest to read.
+   operating system. One issue per app (normal and Sandbox) is easiest to read.
 
 ## Privacy
 
@@ -62,8 +63,8 @@ build on Windows):
 
 ```sh
 dotnet workload install macos --version 10.0.404
-dotnet build tools/MacSpike/MacSpike.csproj -c Release                  # MacCheck.app
-dotnet build tools/MacSpike/MacSpike.csproj -c Release -p:Sandbox=true  # MacCheckSandbox.app
+dotnet build tools/MacSpike/MacSpike.csproj -c Release                  # normal app
+dotnet build tools/MacSpike/MacSpike.csproj -c Release -p:Sandbox=true  # App Sandbox variant
 ```
 
 The project is not part of `DeviceBatteryTray.slnx`. It links `src/DeviceBatteryTray/Battery/AppleProximity.cs`
