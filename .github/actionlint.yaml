@@ -1,0 +1,6 @@
+# actionlint settings (https://github.com/rhysd/actionlint/blob/main/docs/config.md).
+self-hosted-runner:
+  # Not self-hosted: GitHub-hosted image labels newer than actionlint's built-in list
+  # (xcode-27: https://github.com/actions/runner-images#available-images).
+  labels:
+    - xcode-27

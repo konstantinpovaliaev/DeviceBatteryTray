@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Throwaway diagnostic tool for the macOS port (docs: tools/MacSpike/README.md). Never released.
+       Build on macOS only: dotnet workload install macos; dotnet build tools/MacSpike/MacSpike.csproj -c Release
+       -p:Sandbox=true builds the App Sandbox variant (own bundle id, sandbox entitlements). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-macos</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DeviceBatteryTray.MacSpike</RootNamespace>
+    <SupportedOSPlatformVersion>13.0</SupportedOSPlatformVersion>
+    <!-- One universal app for Apple silicon and Intel Macs. -->
+    <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
+    <ApplicationTitle>DeviceBatteryTray Mac Check</ApplicationTitle>
+    <ApplicationId>com.github.konstantinpovaliaev.devicebatterytray.maccheck</ApplicationId>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <AssemblyName>MacCheck</AssemblyName>
+    <!-- Ad-hoc signature ("-"): no Apple Developer ID, no hardened runtime, no notarization (see the plan). -->
+    <EnableCodeSigning>true</EnableCodeSigning>
+    <CodesignKey>-</CodesignKey>
+    <UseHardenedRuntime>false</UseHardenedRuntime>
+    <LinkMode>None</LinkMode>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Sandbox)' == 'true'">
+    <ApplicationTitle>DeviceBatteryTray Mac Check (Sandbox)</ApplicationTitle>
+    <ApplicationId>com.github.konstantinpovaliaev.devicebatterytray.maccheck.sandbox</ApplicationId>
+    <AssemblyName>MacCheckSandbox</AssemblyName>
+    <CodesignEntitlements>Entitlements.Sandbox.plist</CodesignEntitlements>
+  </PropertyGroup>
+
+  <!-- The Windows app's advertisement parser, linked unchanged, to check that macOS delivers the same layout. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\DeviceBatteryTray\Battery\AppleProximity.cs" Link="Linked\AppleProximity.cs" />
+  </ItemGroup>
+
+</Project>

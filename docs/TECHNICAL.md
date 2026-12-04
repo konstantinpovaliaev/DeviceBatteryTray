@@ -167,6 +167,11 @@ ru, uk, be). `LocalizationTests` fails if a translation is missing or a format p
 | `build.yml` (Build) | push to `main`, pull requests | YAML lint (`.yamllint`: errors fail, style is a warning), build, tests, checksum. On `main` also: signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations), exe kept 90 days, build tag |
 | `release.yml` (Release) | by hand, from a build tag | publishes that build's exe as release `vX.Y.Z` |
 
+**Mac check tool.** The `mac-check` job of Build also builds `tools/MacSpike` on a macOS runner: a
+throwaway, read-only diagnostic app that testers run on their Macs to report which battery sources macOS
+offers for their devices, before the macOS port is written ([tools/MacSpike/README.md](../tools/MacSpike/README.md)).
+It is not in `DeviceBatteryTray.slnx`, is never released or tagged, and its zip is kept 30 days.
+
 **Build tags.** Every successful Build of `main` tags its commit `yyyy.mm.dd_nn` (UTC date, two-digit
 number of that day's build, e.g. `2026.11.30_01`), annotated with the version from `<Version>` and the
 Build run. The exe of that build shows the tag in its menu. Builds of `main` run one at a time, so

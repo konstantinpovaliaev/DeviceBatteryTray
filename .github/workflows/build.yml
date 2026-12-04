@@ -152,6 +152,60 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'push' && 90 || 14 }}
 
+  # Throwaway diagnostic app for the macOS port (tools/MacSpike/README.md): testers download it from the run
+  # page and post its report. It is never released or tagged, so "tag" does not wait for it.
+  # The macOS workload of SDK 10.0.404 needs Xcode 27.2: the xcode-27 image has it, but not as its default.
+  mac-check:
+    name: Mac check tool
+    runs-on: xcode-27
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install the macOS workload (the workload set that matches the SDK)
+        run: dotnet workload install macos --version 10.0.404
+
+      # Two apps with their own bundle ids: a normal one and one in the App Sandbox (no network entitlement).
+      - name: Build, check and zip both variants
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for sandbox in false true; do
+            rm -rf tools/MacSpike/bin tools/MacSpike/obj
+            dotnet build tools/MacSpike/MacSpike.csproj -c Release -p:Sandbox=$sandbox \
+              -p:ContinuousIntegrationBuild=true
+            app=$(find tools/MacSpike/bin -maxdepth 4 -type d -name '*.app' | head -n 1)
+            [ -n "$app" ] || { echo "no .app built"; exit 1; }
+            codesign --verify --deep --strict "$app"
+            entitlements=$(codesign -d --entitlements - --xml "$app" 2>/dev/null || true)
+            if grep -q 'com.apple.security.network' <<<"$entitlements"; then
+              echo "$app has a network entitlement"; exit 1
+            fi
+            if [ "$sandbox" = true ] && ! grep -q 'com.apple.security.app-sandbox' <<<"$entitlements"; then
+              echo "$app is not sandboxed"; exit 1
+            fi
+            name=$(basename "$app" .app)
+            ditto -c -k --keepParent "$app" "dist/$name.zip"
+            echo "$name: $(codesign -dv "$app" 2>&1 | grep -E '^(Identifier|Signature)=' | tr '\n' ' ')"
+          done
+          cd dist && shasum -a 256 -- *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DeviceBatteryTray-MacCheck-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
   # Signs the exe of a main build. A separate job, so code under test never holds the signing token.
   attest:
     name: Attest
