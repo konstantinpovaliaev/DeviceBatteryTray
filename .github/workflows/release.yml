@@ -3,9 +3,12 @@
 # There is nothing to type: the version comes from the build tag (<Version> of that commit).
 #
 #   check:   the tag is a build tag, its commit is on main, its Build run succeeded on main,
-#            and the version tag vX.Y.Z is not taken yet
+#            and no release of that version exists yet
 #   publish: downloads the exe of that Build run, checks its checksum and attestation,
-#            creates tag vX.Y.Z on the same commit and the GitHub release with the exe
+#            and creates the GitHub release "DeviceBatteryTray X.Y.Z" on that build tag
+#
+# No tag is created: the release sits on the build tag, so the tag list (and the
+# "Use workflow from" picker) holds build tags only.
 #
 # The released exe is exactly the one Build tested and attested; it is not built again.
 # Build keeps it for 90 days, so an older build has to be rebuilt (push to main) before release.
@@ -80,8 +83,11 @@ jobs:
             echo "::error::Build run $RUN_ID is not a successful main build of $SHA ($RUN)"; exit 1
           fi
 
-          if gh api "repos/$REPO/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
-            echo "::error::Version $VERSION is already released (tag v$VERSION);" \
+          # Every release is named "DeviceBatteryTray X.Y.Z", also the older ones on vX.Y.Z tags.
+          RELEASED=$(gh api "repos/$REPO/releases" --paginate \
+            --jq ".[] | select(.name == \"DeviceBatteryTray $VERSION\") | .tag_name" | paste -sd, -)
+          if [[ -n "$RELEASED" ]]; then
+            echo "::error::Version $VERSION is already released (on tag $RELEASED);" \
               "raise <Version> in $PROJECT for a new release"
             exit 1
           fi
@@ -99,8 +105,8 @@ jobs:
             echo
             echo "| | |"
             echo "|---|---|"
-            echo "| Version | \`$VERSION\` (release tag \`v$VERSION\`) |"
-            echo "| Build tag | \`$BUILD_TAG\` |"
+            echo "| Version | \`$VERSION\` |"
+            echo "| Build tag | \`$BUILD_TAG\` (the release is published on it) |"
             echo "| Commit | \`${SHA:0:7}\` |"
             echo "| Build run | [$RUN_ID](https://github.com/$REPO/actions/runs/$RUN_ID) |"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -110,7 +116,7 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     permissions:
-      contents: write     # create the version tag and the release
+      contents: write     # create the release
       actions: read       # download the artifact of the Build run
       attestations: read  # verify the exe's attestation
     steps:
@@ -132,7 +138,7 @@ jobs:
           gh attestation verify release/DeviceBatteryTray.exe -R "$REPO" \
             --signer-workflow "$REPO/.github/workflows/build.yml" --source-ref refs/heads/main
 
-      - name: Create the version tag and the release
+      - name: Create the release on the build tag
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -142,8 +148,7 @@ jobs:
           RUN_ID: ${{ needs.check.outputs.run-id }}
         run: |
           set -euo pipefail
-          TAG="v$VERSION"
-          gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" >/dev/null
+          TAG="$BUILD_TAG"
           HASH=$(cut -d' ' -f1 release/SHA256SUMS.txt)
           RUN_URL="https://github.com/$REPO/actions/runs/$RUN_ID"
           cat > notes.md <<EOF
@@ -163,7 +168,7 @@ jobs:
           The app menu shows \`DeviceBatteryTray $VERSION ($BUILD_TAG)\`.
           EOF
           gh release create "$TAG" release/DeviceBatteryTray.exe release/SHA256SUMS.txt \
-            --repo "$REPO" --title "DeviceBatteryTray $VERSION" --notes-file notes.md --verify-tag
+            --repo "$REPO" --title "DeviceBatteryTray $VERSION" --notes-file notes.md --verify-tag --latest
           {
             echo "### Released"
             echo
