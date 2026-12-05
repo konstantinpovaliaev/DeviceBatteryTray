@@ -130,6 +130,16 @@ classic Bluetooth, the Class of Device; the user can override it per device. Gly
 Fluent Icons (Segoe MDL2 Assets on Windows 10) in the taskbar's ink colour. All states:
 [icon-preview.png](icon-preview.png).
 
+## Tray icons
+
+Each device has its own icon with a GUID derived from the exe path and the device key, so Windows
+remembers "show in the taskbar" per device; if Windows refuses the GUID, the icon falls back to a plain
+id. `Shell_NotifyIconW` can return FALSE on a timeout while Explorer is busy (logon, resume) and still
+carry the call out, which in 1.3.1 and earlier left a frozen GUID copy next to a plain-id icon. So a
+failure is never taken to mean "not in the tray": every (re)add removes both identities first, a failed
+add is checked with a modify, and the GUID is removed again before the fallback. Calls reach the taskbar
+in order, so the later delete undoes a late add.
+
 ## Security properties
 
 - **No network:** `NoNetworkGuardTests` fails if the app references `System.Net*` or
