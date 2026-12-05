@@ -483,3 +483,9 @@ $RECYCLE.BIN/
 
 # Published binaries (build output, not source)
 dist/
+
+# Swift package (macos/) and its build output
+macos/.build/
+macos/.swiftpm/
+dist-macos/
+.DS_Store

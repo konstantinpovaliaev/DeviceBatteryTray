@@ -5,6 +5,9 @@
 # DeviceBatteryTray.csproj and the build run, and the exe of that build (with the tag shown in its menu)
 # is kept for 90 days with a signed build-provenance attestation. Release publishes exactly that exe.
 # Pull requests get no tag; their exe is kept for 14 days for testing.
+#
+# The macOS jobs (macos, macos-intel-smoke, swift-core-linux) build and test macos/ and the MacCheck tool for
+# testers. "tag" does not need them, so a macOS failure never blocks a Windows build, tag or release.
 name: Build
 
 on:
@@ -207,3 +210,151 @@ jobs:
             echo "Tag [\`$TAG\`](https://github.com/$REPO/tree/$TAG) carries version \`$VERSION\`."
             echo "Release it: Actions > Release > Run workflow > Use workflow from > Tags > \`$TAG\`."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # macOS (Phase 0 of the macOS plan): the Swift package in macos/ and MacCheck, the hardware-check tool for
+  # testers. These jobs are not needed by "tag": macOS failures never block Windows builds, tags or releases.
+  macos:
+    name: macOS build and test
+    runs-on: macos-26
+    permissions:
+      contents: read
+    env:
+      # One Xcode from the runner image, so the Swift version changes only when this line does.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: macos
+    outputs:
+      artifact: ${{ steps.build.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Swift version
+        id: swift
+        run: |
+          set -euo pipefail
+          swift --version
+          VERSION=$(swift --version 2>&1 | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p' | head -1)
+          case "$VERSION" in 6.*) ;; *) echo "expected Swift 6.x, got '$VERSION'"; exit 1 ;; esac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Package check (no dependencies, source lint)
+        run: bash Scripts/check-package.sh
+
+      - name: Test
+        run: swift test
+
+      - name: Build MacCheck (universal, both copies)
+        id: build
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          # One product version for both platforms: <Version> of the Windows project.
+          VERSION=$(sed -n 's/.*<Version>\([0-9.]*\)<\/Version>.*/\1/p' \
+            ../src/DeviceBatteryTray/DeviceBatteryTray.csproj | head -1)
+          PREFIX=$([ "$EVENT" = push ] && echo main || echo pr)
+          TAG="$PREFIX-${GITHUB_SHA::7}"
+          bash Scripts/build-app.sh --version "$VERSION" --build-tag "$TAG" --build-number "$GITHUB_RUN_NUMBER" \
+            --out ../dist-macos
+          echo "artifact=MacCheck-$TAG" >> "$GITHUB_OUTPUT"
+          echo "zip=MacCheck-$TAG.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Binary check (report-only in Phase 0)
+        run: >-
+          bash Scripts/check-binary.sh --profile maccheck
+          "../dist-macos/MacCheck/MacCheck.app" "../dist-macos/MacCheck/MacCheck Sandbox.app"
+
+      - name: Lint property lists
+        run: >-
+          plutil -lint Resources/*.entitlements
+          "../dist-macos/MacCheck/MacCheck.app/Contents/Info.plist"
+          "../dist-macos/MacCheck/MacCheck Sandbox.app/Contents/Info.plist"
+
+      - name: Smoke test (reads every source once, asks for nothing)
+        run: |
+          set -euo pipefail
+          for app in "../dist-macos/MacCheck/MacCheck.app" "../dist-macos/MacCheck/MacCheck Sandbox.app"; do
+            "$app/Contents/MacOS/MacCheck" --self-test
+          done
+
+      # Shown on the run page under the job graph.
+      - name: Summary
+        env:
+          SWIFT: ${{ steps.swift.outputs.version }}
+          ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          SIZE=$(stat -f %z "../dist-macos/$ZIP")
+          {
+            echo "### MacCheck (macOS hardware check)"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Swift | \`$SWIFT\` |"
+            echo "| Zip | \`$ZIP\`, $((SIZE / 1024)) KB |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.artifact }}
+          path: |
+            dist-macos/${{ steps.build.outputs.zip }}
+            dist-macos/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  # Runs the x86_64 slice of the universal build on an Intel Mac with macOS 15.
+  macos-intel-smoke:
+    name: macOS Intel smoke test
+    needs: macos
+    runs-on: macos-15-intel
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.macos.outputs.artifact }}
+          path: dist
+
+      - name: Check the checksum and unpack
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          shasum -a 256 -c SHA256SUMS.txt
+          ditto -x -k MacCheck-*.zip .
+
+      - name: Smoke test (x86_64)
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          for app in "MacCheck/MacCheck.app" "MacCheck/MacCheck Sandbox.app"; do
+            arch -x86_64 "$app/Contents/MacOS/MacCheck" --self-test
+          done
+
+  # BatteryCore uses the Swift standard library only; its tests also run on Linux.
+  swift-core-linux:
+    name: Swift core on Linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Swift version
+        run: |
+          set -euo pipefail
+          swift --version
+          swift --version 2>&1 | grep -Eq 'Swift version 6\.' || { echo "expected Swift 6.x"; exit 1; }
+
+      - name: Package check (no dependencies, source lint)
+        run: bash Scripts/check-package.sh
+
+      - name: Test BatteryCore
+        run: swift test --filter BatteryCoreTests

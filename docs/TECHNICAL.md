@@ -214,3 +214,24 @@ gh attestation verify .\DeviceBatteryTray.exe -R konstantinpovaliaev/DeviceBatte
 A new device source: discovery and reading next to `Battery/HidBatterySource.cs`, merging in
 `Battery/BatteryPoller.cs`, and every request to the device gated by `Battery/PollPolicy.cs`.
 C# style: `.editorconfig` (4 spaces, 120-character guide, not enforced by the build).
+
+## macOS (in progress)
+
+A native macOS version lives in `macos/`: a Swift package (AppKit, no Xcode project, no dependencies) with the
+same goals as the Windows app. Nothing in `src/` or `tests/` changes for it, and the macOS CI jobs are not
+needed by the build tag, so they never block a Windows build or release.
+
+| Part | What it is |
+|---|---|
+| `Sources/BatteryCore` | Swift standard library only: thresholds (20 % low, 10 % critical, like Windows), the low-battery warning rule, grouping of AirPods parts. Tested on macOS and Ubuntu |
+| `Sources/CIOKitPrivate` | Declares `IOPSCopyPowerSourcesByType`, exported by IOKit but declared only in Apple's private header |
+| `Sources/MacSources` | Read-only readers: accessory power sources (the list behind `pmset -g accps`), IORegistry `BatteryPercent` (Magic devices), CoreAudio Bluetooth devices, GameController; change notifications |
+| `Sources/MacCheck` | The hardware check for testers ([macos/TESTING.md](../macos/TESTING.md)); never part of a release |
+| `Scripts/` | `build-app.sh` (universal build, bundle, signing, zip), `check-binary.sh` (what the binary can reach), `check-package.sh` (no dependencies, source lint) |
+
+MacCheck is a diagnostic tool. Its automations exist only to spare testers effort and stay out of the
+product: it turns on Open at login and asks for notifications at first launch, reminds after 24 hours,
+records snapshots to a file, offers a Bluetooth test, copies a report and opens the issue page, and can
+replace itself for an update test. The product will have none of these: Open at login only from its menu,
+notification permission only for low-battery warnings, no recording, reports or URLs. `check-binary.sh`
+with the product profile denies the API MacCheck needs for them.
