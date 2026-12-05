@@ -200,8 +200,8 @@ build older than 90 days cannot be released.
 - The job that builds and tests is read-only, also for pull requests. Signing and tagging run in
   separate jobs, only for `main`, and run no repository code; Release accepts only an exe attested by
   `build.yml` for `refs/heads/main`.
-- Repository rulesets: `main` cannot be force-pushed; release tags (`v*`) and build tags can be
-  neither moved nor deleted, by anyone.
+- Repository rulesets: `main` cannot be force-pushed; build tags, which also carry the releases, can
+  be neither moved nor deleted, by anyone.
 
 Verify a downloaded release:
 
