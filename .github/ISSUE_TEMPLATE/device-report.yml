@@ -12,12 +12,25 @@ body:
 
         **Issues are public.** Leave out your name, serial numbers and Bluetooth (MAC) addresses.
 
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (MacCheck hardware check)
+    validations:
+      required: false
+
   - type: input
     id: model
     attributes:
       label: Device model
-      description: Maker and model, as printed on the device or its box.
-      placeholder: "e.g. Logitech MX Master 3S"
+      description: >-
+        Maker and model, as printed on the device or its box. For a MacCheck report: the devices you used,
+        as far as you know them.
+      placeholder: "e.g. Logitech MX Master 3S, or AirPods Pro 2 and Magic Mouse"
     validations:
       required: true
 
@@ -71,5 +84,23 @@ body:
     attributes:
       label: Anything else
       description: For example, what the device's own app or your phone shows.
+    validations:
+      required: false
+
+  - type: textarea
+    id: maccheck-report
+    attributes:
+      label: MacCheck report
+      description: >-
+        macOS testers: in the MacCheck menu choose "Send report…", then paste here (Command-V).
+        Names and addresses in it are already replaced by random tags.
+    validations:
+      required: false
+
+  - type: textarea
+    id: maccheck-sandbox-report
+    attributes:
+      label: MacCheck Sandbox report
+      description: The same from the second copy, "MacCheck Sandbox".
     validations:
       required: false

@@ -8,5 +8,15 @@
 *.md text
 *.json text
 
+# macOS app (macos/). Shell scripts keep LF everywhere: bash on macOS and Linux fails on CRLF. They are run
+# as "bash script.sh", because the executable bit is not kept when committing from Windows.
+*.swift text
+*.h text
+*.c text
+*.plist text
+*.strings text
+*.entitlements text
+*.sh text eol=lf
+
 *.png binary
 *.ico binary
