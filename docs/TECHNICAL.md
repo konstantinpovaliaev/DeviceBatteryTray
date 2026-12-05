@@ -175,7 +175,7 @@ ru, uk, be). `LocalizationTests` fails if a translation is missing or a format p
 | Workflow | Runs on | Does |
 |---|---|---|
 | `build.yml` (Build) | push to `main`, pull requests | YAML lint (`.yamllint`: errors fail, style is a warning), build, tests, checksum. On `main` also: signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations), exe kept 90 days, build tag |
-| `release.yml` (Release) | by hand, from a build tag | publishes that build's exe as release `vX.Y.Z` |
+| `release.yml` (Release) | by hand, from a build tag | publishes that build's exe as release "DeviceBatteryTray X.Y.Z" on that build tag |
 
 **Build tags.** Every successful Build of `main` tags its commit `yyyy.mm.dd_nn` (UTC date, two-digit
 number of that day's build, e.g. `2026.11.30_01`), annotated with the version from `<Version>` and the
@@ -189,9 +189,10 @@ numbers never collide. Run pages show the version and tag under the job graph.
 3. **Actions > Release > Run workflow > Use workflow from > Tags**, pick the tag, run. Nothing to type.
 
 Release checks that the tag's commit is on `main`, its Build succeeded, the tag's version matches the
-project, and `vX.Y.Z` is free; it then verifies the exe's checksum and attestation and publishes
-exactly that exe, without building again. A version can be released once; a build older than 90 days
-cannot be released.
+project, and no release of that version exists; it then verifies the exe's checksum and attestation
+and publishes exactly that exe, without building again. The release sits on the build tag itself and
+no other tag is created, so the tag list holds build tags only. A version can be released once; a
+build older than 90 days cannot be released.
 
 **Pipeline security:**
 - Official actions only, pinned to commits; Dependabot proposes updates. The SDK is pinned in
