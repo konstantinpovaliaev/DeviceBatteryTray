@@ -122,17 +122,21 @@ public final class ChangeNotifications {
 
 private func hidServiceMatched(_ refcon: UnsafeMutableRawPointer?, _ iterator: io_iterator_t) {
     drainIterator(iterator)
-    guard let refcon else { return }
-    MainActor.assumeIsolated {
-        Unmanaged<ChangeNotifications>.fromOpaque(refcon).takeUnretainedValue().fire(.hidMatched)
-    }
+    fireHID(refcon, .hidMatched)
 }
 
 private func hidServiceTerminated(_ refcon: UnsafeMutableRawPointer?, _ iterator: io_iterator_t) {
     drainIterator(iterator)
-    guard let refcon else { return }
+    fireHID(refcon, .hidTerminated)
+}
+
+/// The pointer is passed to the main actor as an address (`UInt` is Sendable, a raw pointer is not).
+private func fireHID(_ refcon: UnsafeMutableRawPointer?, _ trigger: ChangeNotifications.Trigger) {
+    let address = UInt(bitPattern: refcon)
+    guard address != 0 else { return }
     MainActor.assumeIsolated {
-        Unmanaged<ChangeNotifications>.fromOpaque(refcon).takeUnretainedValue().fire(.hidTerminated)
+        guard let pointer = UnsafeMutableRawPointer(bitPattern: address) else { return }
+        Unmanaged<ChangeNotifications>.fromOpaque(pointer).takeUnretainedValue().fire(trigger)
     }
 }
 

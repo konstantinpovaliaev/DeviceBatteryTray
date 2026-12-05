@@ -25,7 +25,7 @@ public enum AccessoryPowerSource {
     public static func read() -> [SourceRecord] {
         guard let snapshot = IOPSCopyPowerSourcesByType(Int32(CIOKitAccessoryPowerSourceType)) else { return [] }
         guard let list = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() else { return [] }
-        let sources = (list as? [CFTypeRef]) ?? []
+        let sources = list as [CFTypeRef]
         var records: [SourceRecord] = []
         for (index, source) in sources.enumerated() {
             guard let description = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue(),
