@@ -34,6 +34,18 @@ enum Variant {
         (Bundle.main.object(forInfoDictionaryKey: "DeviceBatteryTrayBuildTag") as? String) ?? "local"
     }
 
+    /// True if macOS runs the app from a temporary read-only copy (App Translocation). This happens when a
+    /// downloaded app is opened where it was unpacked instead of being moved to Applications in Finder.
+    static func isTranslocated(_ appURL: URL) -> Bool { appURL.path.contains("/AppTranslocation/") }
+
+    static var runsTranslocated: Bool { isTranslocated(Bundle.main.bundleURL) }
+
+    /// Where this copy runs from, for the recording.
+    static var location: String {
+        if runsTranslocated { return "translocated (read-only)" }
+        return Bundle.main.bundleURL.path.hasPrefix("/Applications/") ? "Applications" : "other folder"
+    }
+
     /// Only the copy without the sandbox runs the Bluetooth and update tests.
     static var runsActiveTests: Bool { !isSandboxed && Bundle.main.bundleIdentifier == normalBundleID }
 

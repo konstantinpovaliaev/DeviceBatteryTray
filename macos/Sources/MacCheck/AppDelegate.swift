@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         UNUserNotificationCenter.current().delegate = self
         registerNotificationCategories()
         buildStatusItem()
+        if Variant.runsTranslocated { showTranslocationWarning() }
 
         if firstLaunch && Variant.generation == 1 {
             showWelcome()
@@ -73,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             self?.scheduleSnapshot(trigger.rawValue)
         }
         let started = changeNotifications?.start() ?? []
-        recorder.note("\(Variant.name) \(Variant.version) started; listeners: "
+        recorder.note("\(Variant.name) \(Variant.version) started from \(Variant.location); listeners: "
                       + started.map(\.rawValue).joined(separator: ", "))
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
@@ -100,6 +101,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             Keep using your Mac as usual. After 24 hours you will be told that the report is ready. To stop at \
             any time, choose "Finish test" in the menu.
             """
+        alert.addButton(withTitle: "OK")
+        NSApp.activate()
+        alert.runModal()
+    }
+
+    /// Shown at every launch from a translocated copy: it records, but the update test cannot replace it.
+    private func showTranslocationWarning() {
+        let alert = NSAlert()
+        alert.messageText = "Move \(Variant.name) to Applications"
+        alert.informativeText = "macOS runs this copy from a temporary read-only location, because it was opened "
+            + "where it was unpacked. It records anyway, but the update test cannot work. Quit both copies, drag "
+            + "MacCheck and MacCheck Sandbox (each app, not only their folder) to Applications in Finder, and open "
+            + "them from there. Nothing recorded so far is lost."
         alert.addButton(withTitle: "OK")
         NSApp.activate()
         alert.runModal()
@@ -271,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
     }
 
-    private static func name(of status: UNAuthorizationStatus) -> String {
+    nonisolated private static func name(of status: UNAuthorizationStatus) -> String {
         switch status {
         case .authorized: return "authorized"
         case .denied: return "denied"
@@ -282,7 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
     }
 
-    private static func name(of status: SMAppService.Status) -> String {
+    nonisolated private static func name(of status: SMAppService.Status) -> String {
         switch status {
         case .enabled: return "enabled"
         case .requiresApproval: return "requires approval"
@@ -413,12 +427,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         stats.save()
-        UpdateTest.run { [weak self] line in
+        UpdateTest.run(log: { [weak self] line in
             guard let self else { return }
             self.stats.updateResults.append(line)
             self.recorder.note(line)
             self.stats.save()
-        }
+        }, failed: { failure in
+            let alert = NSAlert()
+            alert.messageText = "The update test did not finish"
+            alert.informativeText = failure.advice
+            alert.addButton(withTitle: "OK")
+            NSApp.activate()
+            alert.runModal()
+        })
     }
 
     @objc private func finishTest() {

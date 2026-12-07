@@ -250,13 +250,15 @@ jobs:
         id: build
         env:
           EVENT: ${{ github.event_name }}
+          # On pull requests GITHUB_SHA is the merge commit; name the build after the branch head instead.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           # One product version for both platforms: <Version> of the Windows project.
           VERSION=$(sed -n 's/.*<Version>\([0-9.]*\)<\/Version>.*/\1/p' \
             ../src/DeviceBatteryTray/DeviceBatteryTray.csproj | head -1)
           PREFIX=$([ "$EVENT" = push ] && echo main || echo pr)
-          TAG="$PREFIX-${GITHUB_SHA::7}"
+          TAG="$PREFIX-${HEAD_SHA::7}"
           bash Scripts/build-app.sh --version "$VERSION" --build-tag "$TAG" --build-number "$GITHUB_RUN_NUMBER" \
             --out ../dist-macos
           echo "artifact=MacCheck-$TAG" >> "$GITHUB_OUTPUT"
