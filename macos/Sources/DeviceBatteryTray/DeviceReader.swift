@@ -17,9 +17,9 @@ final class DeviceReader {
                                 registry: RegistrySource.batteries(from: RegistrySource.read()))
     }
 
-    /// When a part kept from an earlier read expires, so that the list can be read again then.
-    var nextExpiry: Date? {
-        stabilizer.nextExpiry.map { Date(timeIntervalSinceReferenceDate: $0) }
+    /// When the list changes without a new read (a kept part expires), so that it can be read again then.
+    var nextChange: Date? {
+        stabilizer.nextChange(after: Self.now()).map { Date(timeIntervalSinceReferenceDate: $0) }
     }
 }
 

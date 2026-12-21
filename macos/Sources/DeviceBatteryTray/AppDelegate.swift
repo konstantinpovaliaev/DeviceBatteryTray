@@ -2,7 +2,7 @@ import AppKit
 import BatteryCore
 import MacSources
 import ServiceManagement
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// The menu bar item and its menu. Everything is opt-in: Open at login only from the menu, notification
 /// permission only when the first low-battery warning is due.
@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func scheduleExpiryRefresh() {
         expiryTimer?.invalidate()
         expiryTimer = nil
-        guard let expiry = reader.nextExpiry else { return }
+        guard let expiry = reader.nextChange else { return }
         let delay = max(expiry.timeIntervalSinceNow + 1, 1)
         expiryTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -91,9 +91,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Low-battery warning
 
     private func warnIfLow() {
+        // While warnings are off, nothing is marked as warned: a device that is already low is warned as soon
+        // as they are turned on again.
+        guard warningsEnabled, Bundle.main.bundleIdentifier != nil else { return }
         let readings = devices.map { DeviceReading(key: $0.key, percent: $0.percent) }
         let due = notifier.check(readings, lowPercent: thresholds.low)
-        guard warningsEnabled, !due.isEmpty, Bundle.main.bundleIdentifier != nil else { return }
+        guard !due.isEmpty else { return }
         let warned = devices.filter { due.contains($0.key) }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
@@ -187,7 +190,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func refreshFromMenu() { refresh() }
 
-    @objc private func toggleWarnings() { warningsEnabled.toggle() }
+    @objc private func toggleWarnings() {
+        warningsEnabled.toggle()
+        if warningsEnabled { warnIfLow() } else { notifier = LowBatteryNotifier() }
+    }
 
     @objc private func toggleLogin() {
         let service = SMAppService.mainApp

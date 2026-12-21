@@ -1,7 +1,7 @@
 # Publishes the macOS app (beta) as a GitHub pre-release, started by pushing a tag like macos-v0.1.0-beta.1
 # whose version (0.1.0) is the one in macos/VERSION of that commit.
 #
-#   build:   tests, builds the universal app, checks the binary and runs it once (no secrets, read-only)
+#   build:   checks that the tagged commit is on main or macos-phase0, tests, builds the universal app, checks the binary and runs it once (no secrets, read-only)
 #   attest:  signs the build provenance of the zip (Sigstore)
 #   publish: checks the checksum and the attestation and creates the pre-release with the zip
 #
@@ -41,9 +41,21 @@ jobs:
       - name: Check the tag
         id: check
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # Only reviewed code is released: the tagged commit must be on main or on macos-phase0.
+          ON_BRANCH=""
+          for BRANCH in main macos-phase0; do
+            STATUS=$(gh api "repos/$REPO/compare/$BRANCH...$SHA" --jq '.status' 2>/dev/null || true)
+            if [[ "$STATUS" == "identical" || "$STATUS" == "behind" ]]; then ON_BRANCH="$BRANCH"; break; fi
+          done
+          if [[ -z "$ON_BRANCH" ]]; then
+            echo "::error::The commit of $TAG ($SHA) is not on main or macos-phase0"; exit 1
+          fi
           if [[ ! "$TAG" =~ ^macos-v([0-9]+\.[0-9]+\.[0-9]+)-beta\.([0-9]+)$ ]]; then
             echo "::error::Tag $TAG does not look like macos-v0.1.0-beta.1"; exit 1
           fi

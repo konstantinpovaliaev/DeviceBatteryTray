@@ -99,6 +99,21 @@ final class RecordedFixtureTests: XCTestCase {
         }
     }
 
+    func testAirPodsInTheCaseShowTheSameLineWhileMacOSAlternates() throws {
+        // 10:29-10:33: macOS switches every ~5 s between Left + Right and Combined (16 switches).
+        let window = replay(try load("macbook-m1-airpods-magic-mouse.jsonl"))
+            .filter { $0.0.time >= "2026-12-21T10:29:10Z" && $0.0.time <= "2026-12-21T10:33:06Z" }
+        XCTAssertGreaterThan(window.filter { $0.0.parts.contains { $0.part == "Combined" } }.count, 5)
+        let airPods = window.compactMap { $0.1.first { $0.name == "AirPods" } }
+        XCTAssertEqual(airPods.count, window.count)
+        XCTAssertEqual(Set(airPods.map { $0.parts.map(\.label) }), [[.left, .right, .caseUnit]],
+                       "the same parts on every read")
+        // The level may move, but not back and forth.
+        let levels = airPods.compactMap(\.percent)
+        let changes = zip(levels, levels.dropFirst()).filter { $0 != $1 }.count
+        XCTAssertLessThanOrEqual(changes, 1, "levels: \(levels)")
+    }
+
     func testAirPodsDisappearAfterGrace() throws {
         let results = replay(try load("macbook-m1-airpods-magic-mouse.jsonl"))
         // Last AirPods entry at 09:45:28; 09:52:19 is more than five minutes later.

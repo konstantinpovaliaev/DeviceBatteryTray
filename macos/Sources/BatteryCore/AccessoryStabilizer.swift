@@ -4,13 +4,17 @@
 // of AirPods while they sit in the case: every few seconds the buds switch between "Left" + "Right" and one
 // "Combined" entry, each time under a new power-source id, and single parts (one bud, the case) drop out for a
 // read or two. Shown as is, the menu and the icon would flicker. The stabilizer keeps each part that was seen
-// within the grace period, and per device shows the buds either as Left + Right or as Combined, never both.
+// within the grace period, and per device shows the buds either as Left + Right or as Combined, never both,
+// preferring Left + Right so that the representation does not switch back and forth.
 
 public struct AccessoryStabilizer: Sendable {
     /// How long a part that is no longer reported is still shown, in seconds.
     public static let defaultGrace: Double = 300
+    /// How long the buds are still shown as Left and Right after the last read of either, in seconds.
+    public static let defaultBudWindow: Double = 120
 
     public let grace: Double
+    public let budWindow: Double
 
     private struct Seen: Sendable {
         var part: AccessoryPart
@@ -22,17 +26,17 @@ public struct AccessoryStabilizer: Sendable {
     /// Device keys in order of first appearance, so that the output order is stable.
     private var order: [String] = []
 
-    public init(grace: Double = AccessoryStabilizer.defaultGrace) {
+    public init(grace: Double = AccessoryStabilizer.defaultGrace,
+                budWindow: Double = AccessoryStabilizer.defaultBudWindow) {
         self.grace = max(grace, 0)
+        self.budWindow = min(max(budWindow, 0), self.grace)
     }
 
     /// Takes the parts read at `now` (seconds on any monotonic clock) and returns the parts to show.
     public mutating func stabilize(_ parts: [AccessoryPart], at now: Double) -> [AccessoryPart] {
-        var fresh: [String: [PartKind: AccessoryPart]] = [:]
         for part in parts {
             let key = AccessoryGrouping.deviceKey(of: part)
             if seen[key] == nil && !order.contains(key) { order.append(key) }
-            if fresh[key]?[part.part] == nil { fresh[key, default: [:]][part.part] = part }
             seen[key, default: [:]][part.part] = Seen(part: part, time: now)
         }
         for (key, kinds) in seen {
@@ -44,32 +48,35 @@ public struct AccessoryStabilizer: Sendable {
         var result: [AccessoryPart] = []
         for key in order {
             guard let kinds = seen[key] else { continue }
-            result += Self.select(kinds, fresh: fresh[key] ?? [:])
+            result += select(kinds, now: now)
         }
         return result
     }
 
-    /// The earliest time at which a kept part expires, so that the caller can read again then.
-    public var nextExpiry: Double? {
-        seen.values.flatMap { $0.values.map { $0.time + grace } }.min()
+    /// The earliest time after `now` at which the output changes without a new read (a kept part expires or
+    /// the buds switch to Combined), so that the caller can read again then.
+    public func nextChange(after now: Double) -> Double? {
+        var times = seen.values.flatMap { $0.values.map { $0.time + grace } }
+        for kinds in seen.values {
+            if let lastBud = [kinds[.left]?.time, kinds[.right]?.time].compactMap({ $0 }).max() {
+                times.append(lastBud + budWindow)
+            }
+        }
+        return times.filter { $0 > now }.min()
     }
 
-    /// One device: the case and single parts as kept, the buds in one representation. The representation is
-    /// the one read now; if neither was read now, the one read last.
-    private static func select(_ kinds: [PartKind: Seen], fresh: [PartKind: AccessoryPart]) -> [AccessoryPart] {
+    /// One device: the case and single parts as kept, the buds in one representation. Left and Right win
+    /// while either bud was seen within `budWindow`, because macOS reports AirPods in the case as Left + Right
+    /// and as Combined in turn, every few seconds; Combined is shown only when no bud was seen for that long.
+    private func select(_ kinds: [PartKind: Seen], now: Double) -> [AccessoryPart] {
+        let lastBud = [kinds[.left]?.time, kinds[.right]?.time].compactMap { $0 }.max()
         let useSeparateBuds: Bool
-        if fresh[.left] != nil || fresh[.right] != nil {
+        if let lastBud, now - lastBud <= budWindow {
             useSeparateBuds = true
-        } else if fresh[.combined] != nil {
-            useSeparateBuds = false
+        } else if let combined = kinds[.combined]?.time {
+            useSeparateBuds = lastBud.map { $0 > combined } ?? false
         } else {
-            let separate = [kinds[.left]?.time, kinds[.right]?.time].compactMap { $0 }.max()
-            let combined = kinds[.combined]?.time
-            switch (separate, combined) {
-            case let (separate?, combined?): useSeparateBuds = separate >= combined
-            case (_?, nil): useSeparateBuds = true
-            default: useSeparateBuds = false
-            }
+            useSeparateBuds = true
         }
         let wanted: [PartKind] = useSeparateBuds ? [.left, .right, .caseUnit, .single]
                                                  : [.combined, .caseUnit, .single]

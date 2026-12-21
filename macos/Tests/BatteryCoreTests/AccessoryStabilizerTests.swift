@@ -22,28 +22,36 @@ final class AccessoryStabilizerTests: XCTestCase {
     func testMissingPartExpiresAfterGrace() {
         var stabilizer = AccessoryStabilizer(grace: 60)
         _ = stabilizer.stabilize([part("1", .left, 90), part("3", .caseUnit, 50)], at: 0)
-        XCTAssertEqual(stabilizer.nextExpiry, 60)
+        XCTAssertEqual(stabilizer.nextChange(after: 0), 60)
         let shown = stabilizer.stabilize([part("1", .left, 89)], at: 61)
         XCTAssertEqual(kinds(shown), [.left])
         XCTAssertEqual(stabilizer.stabilize([], at: 200), [])
-        XCTAssertNil(stabilizer.nextExpiry)
+        XCTAssertNil(stabilizer.nextChange(after: 200))
     }
 
-    func testCombinedReplacesSeparateBudsAndBack() {
-        var stabilizer = AccessoryStabilizer(grace: 60)
+    func testSeparateBudsStayWhileMacOSAlternatesWithCombined() {
+        var stabilizer = AccessoryStabilizer(grace: 300, budWindow: 120)
         _ = stabilizer.stabilize([part("1", .left, 99), part("2", .right, 100), part("3", .caseUnit, 88)], at: 0)
-        XCTAssertEqual(kinds(stabilizer.stabilize([part("4", .combined, 99), part("3", .caseUnit, 88)], at: 5)),
-                       [.combined, .caseUnit])
+        let combined = stabilizer.stabilize([part("4", .combined, 100), part("3", .caseUnit, 88)], at: 5)
+        XCTAssertEqual(kinds(combined), [.left, .right, .caseUnit])
+        XCTAssertEqual(combined.first { $0.part == .left }?.percent, 99, "the last bud levels are kept")
         XCTAssertEqual(kinds(stabilizer.stabilize([part("5", .left, 100), part("6", .right, 99)], at: 10)),
                        [.left, .right, .caseUnit])
     }
 
-    func testWithoutBudsReadNowTheLatestRepresentationIsShown() {
-        var stabilizer = AccessoryStabilizer(grace: 60)
+    func testCombinedIsShownWhenNoBudWasSeenWithinTheWindow() {
+        var stabilizer = AccessoryStabilizer(grace: 300, budWindow: 120)
         _ = stabilizer.stabilize([part("1", .left, 99), part("2", .right, 100)], at: 0)
-        _ = stabilizer.stabilize([part("4", .combined, 99)], at: 5)
-        XCTAssertEqual(kinds(stabilizer.stabilize([part("3", .caseUnit, 88)], at: 10)), [.combined, .caseUnit])
-        XCTAssertEqual(kinds(stabilizer.stabilize([], at: 20)), [.combined, .caseUnit])
+        XCTAssertEqual(stabilizer.nextChange(after: 0), 120, "the buds switch to Combined then")
+        XCTAssertEqual(kinds(stabilizer.stabilize([part("4", .combined, 98)], at: 60)), [.left, .right])
+        XCTAssertEqual(kinds(stabilizer.stabilize([part("4", .combined, 97)], at: 121)), [.combined])
+        XCTAssertEqual(kinds(stabilizer.stabilize([part("3", .caseUnit, 88)], at: 130)), [.combined, .caseUnit])
+    }
+
+    func testCombinedOnlyDevice() {
+        var stabilizer = AccessoryStabilizer(grace: 300, budWindow: 120)
+        XCTAssertEqual(kinds(stabilizer.stabilize([part("4", .combined, 70), part("3", .caseUnit, 40)], at: 0)),
+                       [.combined, .caseUnit])
     }
 
     func testDeviceKeyFollowsAccessoryIdentifierWhenPowerSourceIdChanges() {

@@ -5,9 +5,10 @@ import BatteryCore
 /// amber when low and red when critical (like the Windows icons).
 @MainActor
 enum StatusIcon {
-    static func symbolName(percent: Int?, charging: Bool) -> String {
+    /// The symbol shows the level; charging is shown with ⚡ in the title, because the only symbol with a bolt
+    /// (`battery.100percent.bolt`) looks full.
+    static func symbolName(percent: Int?) -> String {
         guard let percent else { return "battery.0percent" }
-        if charging { return "battery.100percent.bolt" }
         switch percent {
         case ..<13: return "battery.0percent"
         case ..<38: return "battery.25percent"
@@ -27,7 +28,7 @@ enum StatusIcon {
 
     static func apply(to button: NSStatusBarButton, devices: [BatteryDevice], thresholds: BatteryThresholds) {
         let lowest = DeviceList.lowest(devices)
-        let name = symbolName(percent: lowest?.percent, charging: lowest?.isCharging ?? false)
+        let name = symbolName(percent: lowest?.percent)
         let description = lowest.map { DeviceText.title(of: $0) } ?? "No devices with a battery level"
         let image = NSImage(systemSymbolName: name, accessibilityDescription: description)
             ?? NSImage(systemSymbolName: "battery.0percent", accessibilityDescription: description)
@@ -35,7 +36,7 @@ enum StatusIcon {
         button.image = image
         button.imagePosition = .imageLeading
         button.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        button.title = lowest.map { " " + DeviceText.percent($0.percent) } ?? ""
+        button.title = lowest.map { " " + DeviceText.percent($0.percent) + ($0.isCharging ? " ⚡" : "") } ?? ""
         button.contentTintColor = tint(for: thresholds.level(of: lowest?.percent))
         button.appearsDisabled = lowest == nil
         button.toolTip = devices.isEmpty ? "DeviceBatteryTray: no devices with a battery level"

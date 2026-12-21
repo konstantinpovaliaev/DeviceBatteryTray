@@ -35,7 +35,12 @@ Not in the beta: game controllers, other languages than English, automatic updat
 
 - AirPods in their case keep changing how macOS reports them. The app keeps a part that macOS stops
   reporting for up to five minutes, so a device that was put away disappears from the menu after that.
-- The level of a Magic device is read when something changes, when the menu opens, and every 30 minutes.
+- AirPods that were put away stay in the menu with their last level for up to five minutes.
+- The level of a Magic device is read when something changes, when the menu opens, after sleep, and every
+  30 minutes. On Macs where it is found only in the IORegistry it can be up to 30 minutes old.
+- The beta is signed ad hoc, so each version is a new app for macOS. After an update, macOS may ask again for
+  notifications, and Open at Login may have to be turned on again in the menu.
+- While charging, the menu bar shows ⚡ next to the level.
 
 Report problems with the [device report form](https://github.com/konstantinpovaliaev/DeviceBatteryTray/issues/new?template=device-report.yml) and name your
 Mac model, macOS version and the device.
