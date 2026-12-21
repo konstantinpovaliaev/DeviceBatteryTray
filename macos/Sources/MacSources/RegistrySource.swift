@@ -1,3 +1,4 @@
+import BatteryCore
 import Foundation
 import IOKit
 
@@ -51,5 +52,19 @@ public enum RegistrySource {
         var entryID: UInt64 = 0
         IORegistryEntryGetRegistryEntryID(service, &entryID)
         return SourceRecord(source: .registry, key: "reg:\(entryID)", properties: properties)
+    }
+
+    /// The batteries among the records: services that report `BatteryPercent` (the Magic devices). Services
+    /// without it are only searched to learn which devices report a battery.
+    public static func batteries(from records: [SourceRecord]) -> [RegistryBattery] {
+        records.filter { $0.source == .registry }.compactMap { record in
+            guard let percent = record["BatteryPercent"]?.intValue else { return nil }
+            let serial = record["SerialNumber"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+            return RegistryBattery(
+                key: serial.map { "serial:" + $0 } ?? record.key,
+                name: record["Product"]?.stringValue ?? "Bluetooth device",
+                percent: min(max(percent, 0), 100),
+                serialNumber: serial)
+        }
     }
 }

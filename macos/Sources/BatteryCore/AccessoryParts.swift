@@ -36,10 +36,14 @@ public struct AccessoryPart: Equatable, Sendable {
     public let part: PartKind
     public let groupID: String?
     public let category: String?
+    /// The accessory's own identifier (`Accessory Identifier`): stays the same when macOS gives the entry a new
+    /// power-source id, for example after sleep. For Magic devices it equals the IORegistry `SerialNumber`.
+    public let accessoryID: String?
 
     public init(key: String, name: String, percent: Int?, isCharging: Bool, part: PartKind,
-                groupID: String?, category: String?) {
+                groupID: String?, category: String?, accessoryID: String? = nil) {
         self.key = key
+        self.accessoryID = accessoryID
         self.name = name
         self.percent = percent
         self.isCharging = isCharging
@@ -72,16 +76,29 @@ public struct AccessoryDevice: Equatable, Sendable {
     public var isCharging: Bool {
         [left, right, combined, single].contains { $0?.isCharging == true }
     }
+
+    /// The accessory identifiers of all parts (used to drop the same device found in the IORegistry).
+    public var accessoryIDs: [String] {
+        [left, right, caseUnit, combined, single].compactMap { $0?.accessoryID }
+    }
 }
 
 public enum AccessoryGrouping {
     /// Groups parts by `groupID`; parts without a group become devices of their own. The order follows the
     /// first appearance of each device in the input, so the result is stable between polls.
+    /// The key of the device a part belongs to: its group, else its accessory identifier, else its own key.
+    /// Power-source ids change whenever macOS re-adds an entry, so they are the last choice.
+    public static func deviceKey(of part: AccessoryPart) -> String {
+        if let group = part.groupID { return "group:" + group }
+        if let accessory = part.accessoryID { return "accessory:" + accessory }
+        return "part:" + part.key
+    }
+
     public static func devices(from parts: [AccessoryPart]) -> [AccessoryDevice] {
         var order: [String] = []
         var groups: [String: [AccessoryPart]] = [:]
         for part in parts {
-            let groupKey = part.groupID.map { "group:" + $0 } ?? "part:" + part.key
+            let groupKey = deviceKey(of: part)
             if groups[groupKey] == nil {
                 order.append(groupKey)
                 groups[groupKey] = []

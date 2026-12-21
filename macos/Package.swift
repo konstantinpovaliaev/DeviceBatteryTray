@@ -11,11 +11,13 @@ var products: [Product] = [
 var targets: [Target] = [
     // Swift standard library only: no Foundation, no Apple modules.
     .target(name: "BatteryCore"),
-    .testTarget(name: "BatteryCoreTests", dependencies: ["BatteryCore"]),
+    // Fixtures: recordings of the hardware check, read by RecordedFixtureTests from the source folder.
+    .testTarget(name: "BatteryCoreTests", dependencies: ["BatteryCore"], exclude: ["Fixtures"]),
 ]
 
 #if os(macOS)
 products += [
+    .executable(name: "DeviceBatteryTray", targets: ["DeviceBatteryTray"]),
     .executable(name: "MacCheck", targets: ["MacCheck"]),
 ]
 
@@ -34,6 +36,16 @@ targets += [
             .linkedFramework("GameController"),
         ]),
     .testTarget(name: "MacSourcesTests", dependencies: ["BatteryCore", "MacSources"]),
+    // The app (beta): the menu bar item. Released; checked with Scripts/check-binary.sh --profile product.
+    .executableTarget(
+        name: "DeviceBatteryTray",
+        dependencies: ["BatteryCore", "MacSources"],
+        swiftSettings: [.swiftLanguageMode(.v5)],
+        linkerSettings: [
+            .linkedFramework("AppKit"),
+            .linkedFramework("ServiceManagement"),
+            .linkedFramework("UserNotifications"),
+        ]),
     // Hardware-check tool for testers (Phase 0). Never part of a release.
     .executableTarget(
         name: "MacCheck",

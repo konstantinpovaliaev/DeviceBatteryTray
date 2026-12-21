@@ -49,8 +49,8 @@ grep_sources '\bperform\(|\bperformSelector\b|\bvalue\(forKey:|\bsetValue\(_?[^)
 # Process launch: only MacCheck's update test runs /usr/bin/ditto.
 grep_sources '\bProcess\(\)|\bNSTask\b|\bposix_spawn|\bsystem\(|\bpopen\(' Sources/MacCheck/UpdateTest.swift
 
-# Selectors: only menu code (MacCheck's menu bar delegate for now; the product's menu from Phase 1).
-grep_sources '#selector|\bSelector\(' Sources/MacCheck/AppDelegate.swift
+# Selectors: only menu code (the menu bar delegates of the app and of MacCheck).
+grep_sources '#selector|\bSelector\(' Sources/MacCheck/AppDelegate.swift Sources/DeviceBatteryTray/AppDelegate.swift
 
 # CIOKitPrivate: only the accessory power-source reader.
 grep_sources '^[[:space:]]*import[[:space:]]+CIOKitPrivate\b' Sources/MacSources/AccessoryPowerSource.swift
