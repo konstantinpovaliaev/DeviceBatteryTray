@@ -48,7 +48,8 @@ public enum AccessoryPowerSource {
                 isCharging: record[Key.isCharging]?.boolValue ?? false,
                 part: PartKind(identifier: record[Key.partIdentifier]?.stringValue),
                 groupID: record[Key.groupIdentifier]?.stringValue,
-                category: record[Key.accessoryCategory]?.stringValue)
+                category: record[Key.accessoryCategory]?.stringValue,
+                accessoryID: record[Key.accessoryIdentifier]?.stringValue)
         }
     }
 

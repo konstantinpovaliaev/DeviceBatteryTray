@@ -223,11 +223,16 @@ needed by the build tag, so they never block a Windows build or release.
 
 | Part | What it is |
 |---|---|
-| `Sources/BatteryCore` | Swift standard library only: thresholds (20 % low, 10 % critical, like Windows), the low-battery warning rule, grouping of AirPods parts. Tested on macOS and Ubuntu |
+| `Sources/BatteryCore` | Swift standard library only: thresholds (20 % low, 10 % critical, like Windows), the low-battery warning rule, grouping of AirPods parts, smoothing of parts that macOS drops for a moment, the merged device list. Tested on macOS and Ubuntu, also against recordings of the hardware check (`Tests/BatteryCoreTests/Fixtures`) |
 | `Sources/CIOKitPrivate` | Declares `IOPSCopyPowerSourcesByType`, exported by IOKit but declared only in Apple's private header |
 | `Sources/MacSources` | Read-only readers: accessory power sources (the list behind `pmset -g accps`), IORegistry `BatteryPercent` (Magic devices), CoreAudio Bluetooth devices, GameController; change notifications |
+| `Sources/DeviceBatteryTray` | The app (beta, [macos/README.md](../macos/README.md)): one menu bar item with the lowest level, the device list in its menu, low-battery notification, Open at login from the menu |
 | `Sources/MacCheck` | The hardware check for testers ([macos/TESTING.md](../macos/TESTING.md)); never part of a release |
-| `Scripts/` | `build-app.sh` (universal build, bundle, signing, zip), `check-binary.sh` (what the binary can reach), `check-package.sh` (no dependencies, source lint) |
+| `Scripts/` | `build-tray-app.sh` (the app: universal build, bundle, ad-hoc signing, zip), `build-app.sh` (the same for MacCheck), `check-binary.sh` (what the binary can reach; the app is built with `--profile product --fail`), `check-package.sh` (no dependencies, source lint) |
+
+The app has its own version (`macos/VERSION`) while it is in beta. Pushing a tag `macos-v<VERSION>-beta.<n>`
+runs `.github/workflows/release-macos.yml`, which builds, checks, attests and publishes it as a GitHub
+pre-release (never "latest", so the Windows download link stays the same).
 
 MacCheck is a diagnostic tool. Its automations exist only to spare testers effort and stay out of the
 product: it turns on Open at login and asks for notifications at first launch, reminds after 24 hours,
