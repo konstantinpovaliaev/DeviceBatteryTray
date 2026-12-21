@@ -14,7 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     static let controllerInterval: TimeInterval = 2 * 60
     static let settleDelay: TimeInterval = 2
 
-    private let redactor = Redactor()
+    // Lazy: the salt is read at first use, after a stale salt of an earlier test may have been deleted.
+    private lazy var redactor = Redactor()
     private let recorder = Recorder()
     private var stats = Stats()
     private var statusItem: NSStatusItem!
@@ -40,6 +41,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let firstLaunch: Bool
+        var earlierTest: String?
+        if let saved = Stats.load(),
+           saved.isFromEarlierTest(buildTag: Variant.buildTag, generation: Variant.generation) {
+            earlierTest = "data of an earlier test deleted at first launch: build \(saved.buildTag ?? "unknown"), "
+                + "\(saved.snapshots) snapshots since \(ISO8601DateFormatter().string(from: saved.firstLaunch))"
+            deleteStoredData()
+        }
         if let saved = Stats.load() {
             stats = saved
             firstLaunch = false
@@ -51,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                                            + "not found (settings or container lost)")
             }
         }
+        if stats.buildTag == nil { stats.buildTag = Variant.buildTag }
         let updated = !stats.generationsSeen.contains(Variant.generation) && !stats.generationsSeen.isEmpty
         if !stats.generationsSeen.contains(Variant.generation) { stats.generationsSeen.append(Variant.generation) }
         stats.save()
@@ -70,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             refreshPermissionStatus()
         }
 
+        if let earlierTest { recorder.note(earlierTest) }
         changeNotifications = ChangeNotifications { [weak self] trigger in
             self?.scheduleSnapshot(trigger.rawValue)
         }
@@ -455,14 +465,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         try? SMAppService.mainApp.unregister()
         changeNotifications?.stop()
         timer?.invalidate()
-        recorder.delete()
-        UserDefaults.standard.removeObject(forKey: Stats.defaultsKey)
-        UserDefaults.standard.removeObject(forKey: Redactor.saltKey)
+        deleteStoredData()
         let done = NSAlert()
         done.messageText = "Done"
         done.informativeText = "\(Variant.name) will quit now. You can move it to the Trash."
         done.runModal()
         NSApp.terminate(nil)
+    }
+
+    /// Deletes the recording, the counters and the salt: "Finish test", or data of an earlier test at launch.
+    private func deleteStoredData() {
+        recorder.delete()
+        UserDefaults.standard.removeObject(forKey: Stats.defaultsKey)
+        UserDefaults.standard.removeObject(forKey: Redactor.saltKey)
     }
 
     @objc private func quit() {

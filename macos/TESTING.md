@@ -42,6 +42,10 @@ Requirements: macOS 14 or later, Apple silicon or Intel.
    replaces the first on the clipboard). Add your Mac model and the devices you connected.
 7. Only after the reports are sent: in each copy choose **Finish test**, then move both apps to the Trash.
 
+If you are given a newer build, send the reports of the old one first: the newer build starts a new test and
+deletes the old recording at its first launch, also when the old apps were moved to the Trash without
+**Finish test** (macOS keeps an app's data after the app is deleted).
+
 ## Optional
 
 - **Test game controllers:** if you have a controller (Xbox, DualSense, Switch Pro), turn this on in the menu

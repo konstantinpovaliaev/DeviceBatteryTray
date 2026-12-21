@@ -5,6 +5,9 @@ import Foundation
 /// UserDefaults so they survive restarts and the update test.
 struct Stats: Codable {
     var firstLaunch = Date()
+    /// The build that started this test. nil in data written by builds before this field existed. A different
+    /// build at generation 1 means a new test: see `isFromEarlierTest`.
+    var buildTag: String?
     var lastSnapshot: Date?
     var snapshots = 0
     var generationsSeen: [Int] = []
@@ -60,6 +63,14 @@ struct Stats: Codable {
     static func load(from defaults: UserDefaults = .standard) -> Stats? {
         guard let data = defaults.data(forKey: defaultsKey) else { return nil }
         return try? JSONDecoder().decode(Stats.self, from: data)
+    }
+
+    /// True if this data belongs to an earlier test and the running copy starts a new one. Removing an app
+    /// leaves its settings and its container behind, so a newer build moved to Applications would otherwise
+    /// continue the old recording (old counters, "report ready" at once, no welcome or Open at login).
+    /// Generation 2 of the update test keeps the build tag of generation 1, so it always continues.
+    func isFromEarlierTest(buildTag current: String, generation: Int) -> Bool {
+        generation == 1 && buildTag != current
     }
 
     func save(to defaults: UserDefaults = .standard) {
