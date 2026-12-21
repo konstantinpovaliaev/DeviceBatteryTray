@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  "MacCheck Sandbox": the App Sandbox with no other entitlement. No network (com.apple.security.network.*),
+  no Bluetooth, no file access outside the container. It shows whether the battery sources work in the
+  sandbox, as planned for the product.
+-->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+</dict>
+</plist>

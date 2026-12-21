@@ -116,6 +116,8 @@ Details: [Switch Pro controllers](docs/TECHNICAL.md#switch-pro-controllers) and
 
 - **Xbox Wireless Controller** battery through the official Windows API `Windows.Gaming.Input`: read-only,
   nothing is sent to the controller.
+- **macOS**: a native menu bar app (Swift) with the same goals. A hardware check with testers comes first:
+  [macos/TESTING.md](macos/TESTING.md).
 
 ## Testers wanted
 

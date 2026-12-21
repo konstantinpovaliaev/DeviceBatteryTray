@@ -225,3 +225,29 @@ gh attestation verify .\DeviceBatteryTray.exe -R konstantinpovaliaev/DeviceBatte
 A new device source: discovery and reading next to `Battery/HidBatterySource.cs`, merging in
 `Battery/BatteryPoller.cs`, and every request to the device gated by `Battery/PollPolicy.cs`.
 C# style: `.editorconfig` (4 spaces, 120-character guide, not enforced by the build).
+
+## macOS (in progress)
+
+A native macOS version lives in `macos/`: a Swift package (AppKit, no Xcode project, no dependencies) with the
+same goals as the Windows app. Nothing in `src/` or `tests/` changes for it, and the macOS CI jobs are not
+needed by the build tag, so they never block a Windows build or release.
+
+| Part | What it is |
+|---|---|
+| `Sources/BatteryCore` | Swift standard library only: thresholds (20 % low, 10 % critical, like Windows), the low-battery warning rule, grouping of AirPods parts, smoothing of parts that macOS drops for a moment, the merged device list. Tested on macOS and Ubuntu, also against recordings of the hardware check (`Tests/BatteryCoreTests/Fixtures`) |
+| `Sources/CIOKitPrivate` | Declares `IOPSCopyPowerSourcesByType`, exported by IOKit but declared only in Apple's private header |
+| `Sources/MacSources` | Read-only readers: accessory power sources (the list behind `pmset -g accps`), IORegistry `BatteryPercent` (Magic devices), CoreAudio Bluetooth devices, GameController; change notifications |
+| `Sources/DeviceBatteryTray` | The app (beta, [macos/README.md](../macos/README.md)): one menu bar item with the lowest level, the device list in its menu, low-battery notification, Open at login from the menu |
+| `Sources/MacCheck` | The hardware check for testers ([macos/TESTING.md](../macos/TESTING.md)); never part of a release |
+| `Scripts/` | `build-tray-app.sh` (the app: universal build, bundle, ad-hoc signing, zip), `build-app.sh` (the same for MacCheck), `check-binary.sh` (what the binary can reach; the app is built with `--profile product --fail`), `check-package.sh` (no dependencies, source lint) |
+
+The app has its own version (`macos/VERSION`) while it is in beta. Pushing a tag `macos-v<VERSION>-beta.<n>`
+runs `.github/workflows/release-macos.yml`, which builds, checks, attests and publishes it as a GitHub
+pre-release (never "latest", so the Windows download link stays the same).
+
+MacCheck is a diagnostic tool. Its automations exist only to spare testers effort and stay out of the
+product: it turns on Open at login and asks for notifications at first launch, reminds after 24 hours,
+records snapshots to a file, offers a Bluetooth test, copies a report and opens the issue page, and can
+replace itself for an update test. The product will have none of these: Open at login only from its menu,
+notification permission only for low-battery warnings, no recording, reports or URLs. `check-binary.sh`
+with the product profile denies the API MacCheck needs for them.
