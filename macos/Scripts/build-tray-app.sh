@@ -29,9 +29,16 @@ PACKAGE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
-echo "::group::swift build (universal)"
-(cd "$PACKAGE_DIR" && swift build -c release --arch arm64 --arch x86_64 --product DeviceBatteryTray)
-BINARY="$PACKAGE_DIR/.build/apple/Products/Release/DeviceBatteryTray"
+# One build per architecture, joined with lipo. "swift build --arch arm64 --arch x86_64" goes through
+# Xcode's build system, which in Xcode 16 rejects targets with .swiftLanguageMode(.v5).
+echo "::group::swift build (arm64 and x86_64)"
+for arch in arm64 x86_64; do
+  (cd "$PACKAGE_DIR" && swift build -c release --arch "$arch" --product DeviceBatteryTray)
+done
+BINARY="$(mktemp -d)/DeviceBatteryTray"
+lipo -create -output "$BINARY" \
+  "$PACKAGE_DIR/.build/arm64-apple-macosx/release/DeviceBatteryTray" \
+  "$PACKAGE_DIR/.build/x86_64-apple-macosx/release/DeviceBatteryTray"
 lipo -archs "$BINARY"
 echo "::endgroup::"
 

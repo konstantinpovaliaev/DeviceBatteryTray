@@ -392,6 +392,30 @@ jobs:
           ditto -x -k DeviceBatteryTray-macOS-*.zip .
           arch -x86_64 DeviceBatteryTray.app/Contents/MacOS/DeviceBatteryTray --self-test
 
+  # Builds the app the way release-macos.yml does (Intel runner, its default Xcode), so that a release does not
+  # fail on a toolchain difference that the arm64 job above does not see.
+  macos-release-build:
+    name: macOS app build like the release (Intel)
+    runs-on: macos-15-intel
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Build the app (universal)
+        run: bash Scripts/build-tray-app.sh --version "$(cat VERSION)" --build-tag release-check --out ../dist-app
+
+      - name: Smoke test (x86_64)
+        run: ../dist-app/app/DeviceBatteryTray.app/Contents/MacOS/DeviceBatteryTray --self-test
+
   # BatteryCore uses the Swift standard library only; its tests also run on Linux.
   swift-core-linux:
     name: Swift core on Linux
