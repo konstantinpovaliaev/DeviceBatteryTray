@@ -22,11 +22,11 @@ concurrency:
 jobs:
   build:
     name: Build and test
-    runs-on: macos-26
+    # Intel runner: GitHub's macOS arm64 runners were often not available (the job was cancelled unstarted).
+    # The build is universal either way; the arm64 slice is built and tested on arm64 by Build (build.yml).
+    runs-on: macos-15-intel
     permissions:
       contents: read
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     defaults:
       run:
         working-directory: macos
@@ -66,6 +66,12 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Swift version
+        run: |
+          set -euo pipefail
+          swift --version
+          swift --version 2>&1 | grep -Eq 'Swift version 6\.' || { echo "expected Swift 6.x"; exit 1; }
+
       - name: Package check (no dependencies, source lint)
         run: bash Scripts/check-package.sh
 
@@ -86,8 +92,11 @@ jobs:
       - name: Binary check (findings fail the release)
         run: bash Scripts/check-binary.sh --fail --profile product ../dist-app/app/DeviceBatteryTray.app
 
-      - name: Smoke test
-        run: ../dist-app/app/DeviceBatteryTray.app/Contents/MacOS/DeviceBatteryTray --self-test
+      - name: Smoke test (x86_64)
+        run: |
+          set -euo pipefail
+          lipo -archs ../dist-app/app/DeviceBatteryTray.app/Contents/MacOS/DeviceBatteryTray | grep -q arm64
+          ../dist-app/app/DeviceBatteryTray.app/Contents/MacOS/DeviceBatteryTray --self-test
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
